@@ -51,10 +51,12 @@ export function loadProject(root: string): Project {
     try { return fn(); } catch (e) { issues.push({ path: rel(path), message: describe(e) }); return undefined; }
   };
 
-  const addUnique = <T extends { path: string }>(map: Map<string, T>, key: string, value: T, field: string) => {
+  /** Adds value under key, or records a duplicate issue; returns whether it was added. */
+  const addUnique = <T extends { path: string }>(map: Map<string, T>, key: string, value: T, field: string): boolean => {
     const prior = map.get(key);
     if (prior) issues.push({ path: value.path, message: `duplicate ${field} "${key}" (also in ${prior.path})` });
     else map.set(key, value);
+    return !prior;
   };
 
   const configPath = join(root, CONFIG_FILE);
@@ -83,10 +85,11 @@ export function loadProject(root: string): Project {
   const fxRoot = join(root, 'fixtures');
   const fxDirs = existsSync(fxRoot) ? readdirSync(fxRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
   for (const dir of fxDirs) {
+    const names = new Map<string, Fixture>();
     for (const f of listFiles(join(fxRoot, dir), YAML_EXT)) {
       const path = join(fxRoot, dir, f);
       const fx = attempt(path, () => ({ ...FixtureSchema.parse(parseYaml(read(path))), name: yamlStem(f), playbookId: dir, path: rel(path) }));
-      if (fx) fixtures.push(fx);
+      if (fx && addUnique(names, fx.name, fx, 'name')) fixtures.push(fx);
     }
   }
 

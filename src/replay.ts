@@ -20,7 +20,11 @@ export interface ReplayInput {
 function lookup(fixture: Fixture, call: ToolCall): ToolResponse | undefined {
   const entry = fixture.tools[call.name];
   const entries = entry === undefined ? [] : Array.isArray(entry) ? entry : [entry];
-  return entries.find((e) => Object.entries(e.match ?? {}).every(([k, re]) => new RegExp(re).test(String(call.input[k] ?? ''))));
+  return entries.find((e) => Object.entries(e.match ?? {}).every(([k, re]) => {
+    const v = call.input[k];
+    const s = typeof v === 'string' ? v : JSON.stringify(v ?? '');
+    return new RegExp(re).test(s);
+  }));
 }
 
 export async function runReplay(input: ReplayInput): Promise<Transcript> {

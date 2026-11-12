@@ -38,6 +38,13 @@ export function lintProject(p: Project): LintIssue[] {
     if (!terminal.includes(fx.expect.verdict)) {
       err(fx.path, `verdict "${fx.expect.verdict}" is not a terminal tool of playbook "${pb.id}"`);
     }
+    for (const [name, entry] of Object.entries(fx.tools)) {
+      for (const e of Array.isArray(entry) ? entry : [entry]) {
+        for (const [k, re] of Object.entries(e.match ?? {})) {
+          try { new RegExp(re); } catch { err(fx.path, `tools.${name}: invalid match regex for "${k}"`); }
+        }
+      }
+    }
     for (const [field, names] of [['must_call', fx.expect.must_call], ['must_not_call', fx.expect.must_not_call], ['tools', Object.keys(fx.tools)]] as const) {
       for (const n of names) if (!listed.has(n)) err(fx.path, `${field}: "${n}" is not a tool of playbook "${pb.id}"`);
     }

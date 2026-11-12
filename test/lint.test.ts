@@ -64,4 +64,8 @@ describe('lintProject model checks', () => {
     delete files['tools/lookup.yaml'];
     expect(lint(files).filter((i) => i.level === 'error')).toEqual([]);
   });
+  it('flags an invalid fixture match regex', () => {
+    const issues = lint({ ...MINI, 'fixtures/demo/bad.yaml': 'alert: {}\ntools:\n  lookup:\n    - { match: { user: "(" }, returns: 1 }\nexpect: { verdict: escalate }\n' });
+    expect(issues).toContainEqual({ level: 'error', path: 'fixtures/demo/bad.yaml', message: 'tools.lookup: invalid match regex for "user"' });
+  });
 });

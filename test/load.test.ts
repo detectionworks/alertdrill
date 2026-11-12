@@ -65,6 +65,11 @@ describe('loadProject hardening', () => {
     ]));
   });
 
+  it('reports duplicate fixture names within a directory', () => {
+    const issues = issuesOf({ ...MINI, 'fixtures/demo/bad.yml': MINI['fixtures/demo/bad.yaml'] });
+    expect(issues).toEqual([{ path: 'fixtures/demo/bad.yml', message: 'duplicate name "bad" (also in fixtures/demo/bad.yaml)' }]);
+  });
+
   it('accepts .yml for tools and fixtures', () => {
     const files: Record<string, string> = { ...MINI };
     files['tools/lookup.yml'] = files['tools/lookup.yaml']!;

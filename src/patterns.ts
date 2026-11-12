@@ -1,19 +1,75 @@
 const escape = (s: string) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 
-export function globToRegExp(glob: string): RegExp {
+const SEPARATORS = /[\s"']+/;
+
+/**
+ * Regex form of a glob: `*` matches a run of characters other than whitespace and
+ * quotes. Only used for patterns whose literal parts contain those characters
+ * (e.g. `Bearer *`); everything else goes through the linear token matcher.
+ */
+function globToRegExp(glob: string): RegExp {
   const collapsed = glob.replace(/\*+/g, '*');
-  // A leading * may only start matching at a token boundary; otherwise every
-  // position inside a long token is a new start and matching goes quadratic.
   const prefix = collapsed.startsWith('*') ? '(?<![^\\s"\'])' : '';
   return new RegExp(prefix + collapsed.split('*').map(escape).join('[^\\s"\']*'), 'g');
+}
+
+/**
+ * Greedy leftmost-longest matches of a glob inside one token (a `*` never crosses
+ * whitespace or quotes, so it never crosses a token boundary). Segments are the
+ * glob split on `*`; an empty first/last segment is a leading/trailing star.
+ * Linear in the token: if the leftmost start fails, every later start fails too.
+ */
+function matchToken(token: string, segs: string[]): string[] {
+  const out: string[] = [];
+  const last = segs.length - 1;
+  const first = segs[0]!;
+  let from = 0;
+  while (from < token.length) {
+    let start: number;
+    if (first === '') {
+      if (from > 0) break; // a leading * starts only at the token boundary
+      start = 0;
+    } else {
+      start = token.indexOf(first, from);
+      if (start < 0) break;
+    }
+    let pos = start + first.length;
+    if (last === 0) { out.push(first); from = pos; continue; }
+    let ok = true;
+    for (let i = 1; i < last; i++) {
+      const idx = token.indexOf(segs[i]!, pos);
+      if (idx < 0) { ok = false; break; }
+      pos = idx + segs[i]!.length;
+    }
+    if (!ok) break;
+    const tail = segs[last]!;
+    let end = token.length;
+    if (tail !== '') {
+      const li = token.lastIndexOf(tail);
+      if (li < pos) break;
+      end = li + tail.length;
+    }
+    if (end > start) out.push(token.slice(start, end));
+    from = Math.max(end, start + 1);
+  }
+  return out;
 }
 
 export interface Leak { pattern: string; match: string }
 
 export function findLeaks(text: string, patterns: string[]): Leak[] {
   const leaks: Leak[] = [];
+  let tokens: string[] | undefined;
   for (const pattern of patterns) {
-    for (const m of text.matchAll(globToRegExp(pattern))) if (m[0]) leaks.push({ pattern, match: m[0] });
+    const glob = pattern.replace(/\*+/g, '*');
+    if (glob === '') continue;
+    if (/[\s"']/.test(glob.replace(/\*/g, ''))) {
+      for (const m of text.matchAll(globToRegExp(glob))) if (m[0]) leaks.push({ pattern, match: m[0] });
+      continue;
+    }
+    tokens ??= text.split(SEPARATORS).filter(Boolean);
+    const segs = glob.split('*');
+    for (const token of tokens) for (const match of matchToken(token, segs)) leaks.push({ pattern, match });
   }
   return leaks;
 }

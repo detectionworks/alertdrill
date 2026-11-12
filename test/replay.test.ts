@@ -30,7 +30,7 @@ describe('runReplay', () => {
     expect(JSON.parse(toolResult.content)).toEqual({ risk: 'high' });
   });
 
-  it('records uncovered calls and returns an error result', async () => {
+  it('an entry without match covers every input', async () => {
     const t = await run([reply([call('lookup', { user: 'x' }), call('lookup', { user: 'y' })]), reply([call('close_alert', { reason: 'r' })])]).result;
     expect(t.uncovered).toEqual([]); // MINI's lookup entry has no match, so it covers every input
     expect(t.verdict).toBe('close_alert');
@@ -61,5 +61,30 @@ describe('runReplay', () => {
     const t = await result;
     expect(t).toMatchObject({ verdict: 'none', stopReason: 'max_tokens', calls: [] });
     expect(client.requests).toHaveLength(1);
+  });
+
+  it('continues after pause_turn without sending tool results', async () => {
+    const { client, result } = run([reply([text('working')], 'pause_turn'), reply([call('escalate', { reason: 'r' })])]);
+    expect((await result).verdict).toBe('escalate');
+    const msgs = client.requests[1]!.messages;
+    expect(msgs).toHaveLength(2);
+    expect(msgs[1]).toMatchObject({ role: 'assistant', content: [{ type: 'text', text: 'working' }] });
+  });
+
+  it('ignores calls after a terminal call in the same response', async () => {
+    const { client, result } = run([reply([call('escalate', { reason: 'r' }), call('lookup', { user: 'a' })]), reply([text('unused')])]);
+    const t = await result;
+    expect(t.calls.map((c) => c.name)).toEqual(['escalate']);
+    expect(client.requests).toHaveLength(1);
+  });
+
+  it('matches non-string inputs against their JSON form', async () => {
+    const p = loadProject(makeProject({
+      ...MINI,
+      'fixtures/demo/bad.yaml': 'alert: {}\ntools:\n  lookup:\n    - { match: { user: "\\"id\\":\\"alice\\"" }, returns: ok }\nexpect: { verdict: escalate }\n',
+    }));
+    const client = scripted([reply([call('lookup', { user: { id: 'alice' } })]), reply([call('escalate', { reason: 'r' })])]);
+    const t = await runReplay({ playbook: p.playbooks.get('demo')!, fixture: p.fixtures[0]!, tools: p.tools, client, model: 'anthropic:m', maxTurns: 5 });
+    expect(t.uncovered).toEqual([]);
   });
 });
