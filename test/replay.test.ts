@@ -55,4 +55,11 @@ describe('runReplay', () => {
     const results = client.requests[1]!.messages[2]!.content as Array<{ content: string; is_error?: boolean }>;
     expect(results.map((r) => [r.content, r.is_error ?? false])).toEqual([['"ok"', false], ['{"error":"no data"}', true]]);
   });
+
+  it('stops at max_tokens with verdict none, without recording or answering calls', async () => {
+    const { client, result } = run([reply([call('lookup', { user: 'a' })], 'max_tokens'), reply([call('escalate', { reason: 'r' })])]);
+    const t = await result;
+    expect(t).toMatchObject({ verdict: 'none', stopReason: 'max_tokens', calls: [] });
+    expect(client.requests).toHaveLength(1);
+  });
 });

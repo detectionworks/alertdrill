@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadProject, ProjectLoadError } from '../src/load.js';
+import { loadProject, ProjectLoadError, splitFrontmatter } from '../src/load.js';
 import { MINI, makeProject } from './helpers/tmp.js';
 
 describe('loadProject', () => {
@@ -89,5 +89,27 @@ describe('loadProject hardening', () => {
     const glued = issuesOf({ ...MINI, 'playbooks/demo.md': '---\nid: demo\nversion: 1\ntools: [escalate]\n---body\n' });
     expect(glued).toHaveLength(1);
     expect(glued[0]!.path).toBe('playbooks/demo.md');
+  });
+});
+
+describe('splitFrontmatter', () => {
+  it('keeps meta values containing ---', () => {
+    expect(splitFrontmatter('---\nid: a\ndescription: a---\n---\nbody\n')).toEqual({ meta: { id: 'a', description: 'a---' }, body: 'body\n' });
+  });
+  it('rejects a ---- fence', () => {
+    expect(() => splitFrontmatter('---\nid: a\n----\nbody\n')).toThrow('frontmatter is not closed');
+    expect(() => splitFrontmatter('----\nid: a\n---\nbody\n')).toThrow('missing YAML frontmatter (file must start with a --- line)');
+  });
+  it('says the frontmatter is not closed for ---body', () => {
+    expect(() => splitFrontmatter('---\nid: a\n---body\n')).toThrow('frontmatter is not closed: end it with a line containing only ---');
+  });
+  it('handles empty frontmatter, trailing spaces on fences and --- in the body', () => {
+    expect(splitFrontmatter('---\n---\nbody\n')).toEqual({ meta: null, body: 'body\n' });
+    expect(splitFrontmatter('--- \t\nid: a\n---  \nbody\n')).toEqual({ meta: { id: 'a' }, body: 'body\n' });
+    expect(splitFrontmatter('---\nid: a\n---\nx\n---\ny\n')).toEqual({ meta: { id: 'a' }, body: 'x\n---\ny\n' });
+    expect(splitFrontmatter('---\nid: a\n---')).toEqual({ meta: { id: 'a' }, body: '' });
+  });
+  it('says frontmatter is missing when the file does not start with ---', () => {
+    expect(() => splitFrontmatter('no frontmatter')).toThrow('missing YAML frontmatter (file must start with a --- line)');
   });
 });

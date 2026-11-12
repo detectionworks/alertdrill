@@ -36,8 +36,11 @@ const describe = (e: unknown) =>
   e instanceof ZodError ? e.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ') : String((e as Error).message ?? e);
 
 export function splitFrontmatter(text: string): { meta: unknown; body: string } {
-  const m = /^---[ \t]*\n([\s\S]*?)\n?---[ \t]*(?:\n|$)([\s\S]*)$/.exec(text);
-  if (!m) throw new Error('missing YAML frontmatter (file must start with ---)');
+  const m = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n([\s\S]*))?$/.exec(text);
+  if (!m) {
+    if (/^---[ \t]*(?:\n|$)/.test(text)) throw new Error('frontmatter is not closed: end it with a line containing only ---');
+    throw new Error('missing YAML frontmatter (file must start with a --- line)');
+  }
   return { meta: parseYaml(m[1] ?? ''), body: m[2] ?? '' };
 }
 

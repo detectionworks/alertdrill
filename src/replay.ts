@@ -42,6 +42,7 @@ export async function runReplay(input: ReplayInput): Promise<Transcript> {
     for (const b of res.content) if (b.type === 'text' && b.text) t.texts.push(b.text);
 
     if (res.stop_reason === 'refusal') return { ...t, verdict: 'refusal', stopReason: 'refusal' };
+    if (res.stop_reason === 'max_tokens' || res.stop_reason === 'model_context_window_exceeded') return { ...t, stopReason: res.stop_reason };
     if (res.stop_reason === 'pause_turn') continue;
 
     const uses = res.content.filter((b) => b.type === 'tool_use');
