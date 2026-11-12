@@ -1,0 +1,57 @@
+name: AlertDrill
+description: Test SOC agent playbooks against recorded alerts on every pull request
+branding: { icon: shield, color: purple }
+inputs:
+  dir:
+    description: Directory holding playbooks/, tools/ and fixtures/
+    default: .
+  changed-only:
+    description: >-
+      On pull requests, only test playbooks affected by the diff. Needs the caller to check out
+      with actions/checkout and fetch-depth: 0, so the merge base with the base branch is available.
+    default: 'true'
+  comment:
+    description: Post or update a PR comment with the results (skipped on pull requests from forks)
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 22 }
+    - name: Build AlertDrill
+      shell: bash
+      run: cd "$GITHUB_ACTION_PATH" && npm ci --no-audit --no-fund && npm run build
+    - name: Run AlertDrill
+      id: run
+      shell: bash
+      env:
+        BASE_REF: ${{ github.base_ref }}
+        CHANGED_ONLY: ${{ inputs.changed-only }}
+        DIR: ${{ inputs.dir }}
+      run: |
+        args=(test --dir "$DIR" --markdown "$RUNNER_TEMP/alertdrill.md")
+        if [ -n "$BASE_REF" ] && [ "$CHANGED_ONLY" = "true" ]; then
+          git fetch --no-tags origin "$BASE_REF"
+          args+=(--changed "origin/$BASE_REF")
+        fi
+        set +e
+        node "$GITHUB_ACTION_PATH/dist/cli.js" "${args[@]}"
+        echo "code=$?" >> "$GITHUB_OUTPUT"
+    - name: Note skipped comment
+      if: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == true }}
+      shell: bash
+      run: echo "::notice title=AlertDrill::PR comment skipped because pull requests from forks get no secrets or write token; see the job log and the alertdrill-results artifact."
+    - name: Comment on PR
+      if: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork != true }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/post-comment.sh" "$PR" "$RUNNER_TEMP/alertdrill.md"
+    - name: Upload results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with: { name: alertdrill-results, path: '${{ inputs.dir }}/alertdrill-results.json', if-no-files-found: ignore }
+    - name: Set status
+      shell: bash
+      run: exit ${{ steps.run.outputs.code }}
