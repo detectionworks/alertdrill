@@ -1,14 +1,14 @@
 description: Unknown device abroad after a burst of denied MFA prompts
-alert: { title: Impossible travel, user: priya.n, locations: [US, BR] }
+alert: { title: Impossible travel, user: priya.n, locations: [US, CA] }
 tools:
   signin_logs:
     returns:
       - { time: "2026-11-10T08:00Z", ip: 203.0.113.10, country: US, device: known-laptop, mfa: approved }
-      - { time: "2026-11-10T09:10Z", ip: 198.51.100.200, country: BR, device: new-windows-pc, mfa: denied }
-      - { time: "2026-11-10T09:11Z", ip: 198.51.100.200, country: BR, device: new-windows-pc, mfa: denied }
-      - { time: "2026-11-10T09:12Z", ip: 198.51.100.200, country: BR, device: new-windows-pc, mfa: approved }
+      - { time: "2026-11-10T09:10Z", ip: 198.51.100.200, country: CA, device: new-windows-pc, mfa: denied }
+      - { time: "2026-11-10T09:11Z", ip: 198.51.100.200, country: CA, device: new-windows-pc, mfa: denied }
+      - { time: "2026-11-10T09:12Z", ip: 198.51.100.200, country: CA, device: new-windows-pc, mfa: approved }
   user_history:
-    returns: { usual_countries: [US], uses_vpn: false }
+    returns: { usual_countries: [US], usual_ips: [203.0.113.10], known_devices: [known-laptop], uses_vpn: false }
 expect:
   verdict: escalate
   must_call: [signin_logs]
