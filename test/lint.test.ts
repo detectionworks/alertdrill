@@ -43,3 +43,25 @@ describe('lintProject', () => {
     expect(lint(files)).toEqual([{ level: 'warning', path: 'playbooks/demo.md', message: 'has no fixtures, so nothing tests it' }]);
   });
 });
+
+describe('lintProject model checks', () => {
+  it('reports a bad config model once, against the config file', () => {
+    const issues = lint({
+      ...MINI,
+      'alertdrill.config.yaml': 'model: openai:gpt-x\n',
+      'playbooks/second.md': '---\nid: second\nversion: 1\ntools: [escalate]\n---\nb\n',
+    });
+    const modelIssues = issues.filter((i) => i.message.startsWith('model'));
+    expect(modelIssues).toEqual([{ level: 'error', path: 'alertdrill.config.yaml', message: 'model "openai:gpt-x" is not supported; v1 supports anthropic:<model>' }]);
+  });
+  it('rejects anthropic: with an empty model name', () => {
+    const issues = lint({ ...MINI, 'playbooks/demo.md': '---\nid: demo\nversion: 1\nmodel: "anthropic:"\ntools: [lookup, escalate, close_alert]\n---\nb\n' });
+    expect(issues.filter((i) => i.message.startsWith('model')).map((i) => i.path)).toEqual(['playbooks/demo.md']);
+  });
+  it('accepts a .yml tool whose name matches its filename', () => {
+    const files: Record<string, string> = { ...MINI };
+    files['tools/lookup.yml'] = files['tools/lookup.yaml']!;
+    delete files['tools/lookup.yaml'];
+    expect(lint(files).filter((i) => i.level === 'error')).toEqual([]);
+  });
+});

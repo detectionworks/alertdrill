@@ -24,14 +24,19 @@ export class ProjectLoadError extends Error {
 
 export const CONFIG_FILE = 'alertdrill.config.yaml';
 
-const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
-const listFiles = (dir: string, ext: string) =>
-  existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(ext)).sort() : [];
+const read = (p: string) => readFileSync(p, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+const YAML_EXT = /\.ya?ml$/;
+/** Filename without its .yaml or .yml extension. */
+export const yamlStem = (file: string) => basename(file).replace(YAML_EXT, '');
+const listFiles = (dir: string, ext: string | RegExp) =>
+  existsSync(dir)
+    ? readdirSync(dir).filter((f) => (typeof ext === 'string' ? f.endsWith(ext) : ext.test(f))).sort()
+    : [];
 const describe = (e: unknown) =>
   e instanceof ZodError ? e.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ') : String((e as Error).message ?? e);
 
 export function splitFrontmatter(text: string): { meta: unknown; body: string } {
-  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  const m = /^---[ \t]*\n([\s\S]*?)\n?---[ \t]*(?:\n|$)([\s\S]*)$/.exec(text);
   if (!m) throw new Error('missing YAML frontmatter (file must start with ---)');
   return { meta: parseYaml(m[1] ?? ''), body: m[2] ?? '' };
 }
@@ -41,6 +46,12 @@ export function loadProject(root: string): Project {
   const rel = (p: string) => relative(root, p).split('\\').join('/');
   const attempt = <T>(path: string, fn: () => T): T | undefined => {
     try { return fn(); } catch (e) { issues.push({ path: rel(path), message: describe(e) }); return undefined; }
+  };
+
+  const addUnique = <T extends { path: string }>(map: Map<string, T>, key: string, value: T, field: string) => {
+    const prior = map.get(key);
+    if (prior) issues.push({ path: value.path, message: `duplicate ${field} "${key}" (also in ${prior.path})` });
+    else map.set(key, value);
   };
 
   const configPath = join(root, CONFIG_FILE);
@@ -55,23 +66,23 @@ export function loadProject(root: string): Project {
       const { meta, body } = splitFrontmatter(read(path));
       return { ...PlaybookMetaSchema.parse(meta), body, path: rel(path) };
     });
-    if (pb) playbooks.set(pb.id, pb);
+    if (pb) addUnique(playbooks, pb.id, pb, 'id');
   }
 
   const tools = new Map<string, ToolDef>();
-  for (const f of listFiles(join(root, 'tools'), '.yaml')) {
+  for (const f of listFiles(join(root, 'tools'), YAML_EXT)) {
     const path = join(root, 'tools', f);
     const tool = attempt(path, () => ({ ...ToolSchema.parse(parseYaml(read(path))), path: rel(path) }));
-    if (tool) tools.set(tool.name, tool);
+    if (tool) addUnique(tools, tool.name, tool, 'name');
   }
 
   const fixtures: Fixture[] = [];
   const fxRoot = join(root, 'fixtures');
   const fxDirs = existsSync(fxRoot) ? readdirSync(fxRoot, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
   for (const dir of fxDirs) {
-    for (const f of listFiles(join(fxRoot, dir), '.yaml')) {
+    for (const f of listFiles(join(fxRoot, dir), YAML_EXT)) {
       const path = join(fxRoot, dir, f);
-      const fx = attempt(path, () => ({ ...FixtureSchema.parse(parseYaml(read(path))), name: basename(f, '.yaml'), playbookId: dir, path: rel(path) }));
+      const fx = attempt(path, () => ({ ...FixtureSchema.parse(parseYaml(read(path))), name: yamlStem(f), playbookId: dir, path: rel(path) }));
       if (fx) fixtures.push(fx);
     }
   }

@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { Project } from './load.js';
+import { CONFIG_FILE, yamlStem, type Project } from './load.js';
 
 export interface LintIssue { level: 'error' | 'warning'; path: string; message: string }
 
@@ -7,16 +7,20 @@ export function lintProject(p: Project): LintIssue[] {
   const out: LintIssue[] = [];
   const err = (path: string, message: string) => out.push({ level: 'error', path, message });
 
+  const checkModel = (path: string, model: string) => {
+    if (!/^anthropic:\S/.test(model)) err(path, `model "${model}" is not supported; v1 supports anthropic:<model>`);
+  };
+  checkModel(CONFIG_FILE, p.config.model);
+
   for (const tool of p.tools.values()) {
-    const stem = basename(tool.path, '.yaml');
+    const stem = yamlStem(tool.path);
     if (tool.name !== stem) err(tool.path, `name "${tool.name}" must match the filename "${stem}"`);
   }
 
   for (const pb of p.playbooks.values()) {
     const stem = basename(pb.path, '.md');
     if (pb.id !== stem) err(pb.path, `id "${pb.id}" must match the filename "${stem}"`);
-    const model = pb.model ?? p.config.model;
-    if (!model.startsWith('anthropic:')) err(pb.path, `model "${model}" is not supported; v1 supports anthropic:<model>`);
+    if (pb.model !== undefined) checkModel(pb.path, pb.model);
     for (const t of pb.tools) if (!p.tools.has(t)) err(pb.path, `unknown tool "${t}"`);
     if (!pb.tools.some((t) => p.tools.get(t)?.terminal)) {
       err(pb.path, 'lists no terminal tool (an action that ends the run, like escalate)');

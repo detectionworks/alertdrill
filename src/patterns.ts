@@ -1,7 +1,11 @@
 const escape = (s: string) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 
 export function globToRegExp(glob: string): RegExp {
-  return new RegExp(glob.split('*').map(escape).join('[^\\s"\']*'), 'g');
+  const collapsed = glob.replace(/\*+/g, '*');
+  // A leading * may only start matching at a token boundary; otherwise every
+  // position inside a long token is a new start and matching goes quadratic.
+  const prefix = collapsed.startsWith('*') ? '(?<![^\\s"\'])' : '';
+  return new RegExp(prefix + collapsed.split('*').map(escape).join('[^\\s"\']*'), 'g');
 }
 
 export interface Leak { pattern: string; match: string }
