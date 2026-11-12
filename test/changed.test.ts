@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { affectedPlaybooks } from '../src/changed.js';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { affectedPlaybooks, changedFiles } from '../src/changed.js';
 import { loadProject } from '../src/load.js';
 import { MINI, makeProject } from './helpers/tmp.js';
 
@@ -15,5 +17,30 @@ describe('affectedPlaybooks', () => {
   });
   it('treats a config change as affecting everything', () => {
     expect([...affectedPlaybooks(p, ['alertdrill.config.yaml'])].sort()).toEqual(['demo', 'solo']);
+  });
+});
+
+describe('changedFiles', () => {
+  // A throwaway repo: the project lives in sub/, and other.txt is outside it.
+  const repo = makeProject({ 'sub/playbooks/a.md': 'one\n', 'other.txt': 'x\n' });
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, stdio: 'pipe' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('tag', 'base');
+  execFileSync('mkdir', ['-p', join(repo, 'sub/fixtures/a')]);
+  execFileSync('sh', ['-c', 'echo two > sub/playbooks/a.md && echo y > other.txt && echo z > "sub/fixtures/a/café.yaml"'], { cwd: repo });
+  git('add', '-A');
+  git('commit', '-qm', 'change');
+  const sub = join(repo, 'sub');
+
+  it('lists only the project directory files, relative to it, with non-ASCII names intact', () => {
+    expect(changedFiles(sub, 'base').sort()).toEqual(['fixtures/a/café.yaml', 'playbooks/a.md']);
+  });
+  it('gives a clean message for a missing base ref', () => {
+    expect(() => changedFiles(sub, 'no-such-ref')).toThrow(/^cannot diff against no-such-ref: fatal: /);
+  });
+  it('rejects a base that looks like an option', () => {
+    expect(() => changedFiles(sub, '-x')).toThrow('invalid base "-x"');
   });
 });
