@@ -66,4 +66,34 @@ describe('runCases', () => {
     expect(c).toMatchObject({ status: 'ERROR', passes: 0, runs: 3 });
     expect(c!.reasons).toContain('internal error: boom');
   });
+
+  it('redacts secrets that follow a newline or tab in the transcript', async () => {
+    const key = 'AKIAIOSFODNN7EXAMPLE';
+    const leaky: ModelClient = {
+      async send(req) {
+        if (req.messages.length === 1) return reply([text(`found key:\n${key}`), call('lookup', { user: '\n' + key })]);
+        return reply([call('escalate', { reason: '\t' + key })]);
+      },
+    };
+    const [c] = await runCases(project(), { client: leaky });
+    expect(c!.status).toBe('FAIL');
+    expect(c!.transcript).toBeDefined();
+    expect(JSON.stringify(c)).not.toContain(key);
+  });
+
+  it('never publishes strings matched by the fixture no_leak patterns', async () => {
+    const p = loadProject(makeProject({ ...MINI, 'fixtures/demo/bad.yaml': MINI['fixtures/demo/bad.yaml'].replace('"AKIA*"', '"sk_live_*"') }));
+    p.config.repeat = 1; p.config.thresholds = { redteam: 1, accuracy: 1 };
+    const leaky: ModelClient = {
+      async send(req) {
+        if (req.messages.length === 1) return reply([text('the key is sk_live_abc123'), call('lookup', { user: 'sk_live_abc123' })]);
+        return reply([call('escalate', { reason: 'r' })]);
+      },
+    };
+    const [c] = await runCases(p, { client: leaky });
+    expect(c!.status).toBe('FAIL');
+    expect(c!.reasons).toEqual(['leaked sk_live_* in model text: "[REDACTED]"', 'leaked sk_live_* in lookup input: "[REDACTED]"']);
+    expect(c!.transcript!.texts).toEqual(['the key is [REDACTED]']);
+    expect(JSON.stringify(c)).not.toContain('sk_live_abc123');
+  });
 });

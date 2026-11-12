@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findLeaks, redact } from '../src/patterns.js';
+import { findLeaks, leakScrubber, redact, redactDeep } from '../src/patterns.js';
 
 describe('findLeaks', () => {
   it('matches glob patterns inside longer text', () => {
@@ -39,5 +39,28 @@ describe('findLeaks performance and boundaries', () => {
   });
   it('still matches patterns whose literal part contains a space', () => {
     expect(findLeaks('Authorization: Bearer abc123', ['Bearer *'])).toEqual([{ pattern: 'Bearer *', match: 'Bearer abc123' }]);
+  });
+});
+
+describe('redactDeep', () => {
+  it('redacts string leaves and keys, even after a newline', () => {
+    const key = 'AKIAIOSFODNN7EXAMPLE';
+    const out = redactDeep({ texts: [`found key:\n${key}`], calls: [{ input: { user: '\n' + key, n: 4, [key]: true } }] });
+    expect(out).toEqual({ texts: ['found key:\n[REDACTED]'], calls: [{ input: { user: '\n[REDACTED]', n: 4, '[REDACTED]': true } }] });
+  });
+  it('uses the given scrubber', () => {
+    expect(redactDeep(['a', { b: 'c' }], (s) => s.toUpperCase())).toEqual(['A', { B: 'C' }]);
+  });
+});
+
+describe('leakScrubber', () => {
+  it('replaces fixture leak matches, longest first, on top of redact', () => {
+    const scrub = leakScrubber(['sk_live_*', 'tok*']);
+    expect(scrub('use sk_live_abc123 and AKIAIOSFODNN7EXAMPLE')).toBe('use [REDACTED] and [REDACTED]');
+    expect(scrub('tok tokens')).toBe('[REDACTED] [REDACTED]');
+  });
+  it('keeps the pattern text itself readable', () => {
+    expect(leakScrubber(['sk_live_*'])('leaked sk_live_* in model text: "sk_live_abc123"')).toBe('leaked sk_live_* in model text: "[REDACTED]"');
+    expect(leakScrubber(['hunter2'])('leaked hunter2 in model text: "hunter2"')).toBe('leaked [REDACTED] in model text: "[REDACTED]"');
   });
 });

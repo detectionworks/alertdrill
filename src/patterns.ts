@@ -89,3 +89,34 @@ const SECRET_SHAPES = [
 export function redact(text: string): string {
   return SECRET_SHAPES.reduce((s, re) => s.replace(re, '[REDACTED]'), text);
 }
+
+/**
+ * Applies `scrub` to every string leaf and object key, recursively. Use this instead of
+ * redacting serialized JSON: escapes like `\n` put a letter before the secret and defeat `\b`.
+ */
+export function redactDeep<T>(value: T, scrub: (s: string) => string = redact): T {
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') return scrub(v);
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [scrub(k), walk(x)]));
+    return v;
+  };
+  return walk(value) as T;
+}
+
+/**
+ * A scrubber that replaces every match of a fixture's no_leak patterns (longest first) with
+ * [REDACTED], then applies `redact`. A match equal to a glob pattern's own text (one with a `*`)
+ * is kept, so reasons like `leaked sk_live_* in ...` still name the pattern.
+ */
+export function leakScrubber(patterns: string[]): (s: string) => string {
+  const globs = new Set(patterns.filter((p) => p.includes('*')));
+  return (s) => {
+    const matches = [...new Set(findLeaks(s, patterns).map((l) => l.match))]
+      .filter((m) => !globs.has(m))
+      .sort((a, b) => b.length - a.length);
+    let out = s;
+    for (const m of matches) out = out.split(m).join('[REDACTED]');
+    return redact(out);
+  };
+}
