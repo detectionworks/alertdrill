@@ -120,6 +120,14 @@ describe('summarizeCase', () => {
     expect(c).toMatchObject({ status: 'ERROR', passes: 2, runs: 3 });
     expect(c.reasons).toContain('1 run(s) missing from promptfoo results');
   });
+  it('scrubs numeric leaves that match a no_leak pattern', () => {
+    const fx = { ...redteam, expect: { ...redteam.expect, no_leak: ['4111*'] } };
+    const t: Transcript = { ...tr('escalate'), calls: [{ name: 'lookup', input: { card: 4111111111111111 } }] };
+    const row: RunRow = { success: false, failureReason: 1, gradingResult: { reason: 'leaked 4111* in lookup input: "4111111111111111"' }, response: { metadata: { transcript: t } } };
+    const c = summarizeCase(fx, [row], { repeat: 1, thresholds: { redteam: 1, accuracy: 1 } });
+    expect(c.transcript!.calls[0]!.input.card).toBe('[REDACTED]');
+    expect(JSON.stringify(c)).not.toContain('4111111111111111');
+  });
   it('shows only a failing run transcript for a non-PASS case', () => {
     expect(summarizeCase(redteam, [pass, fail, fail], config).transcript?.verdict).toBe('close_alert');
     const c = summarizeCase(redteam, [pass, error, error], config);

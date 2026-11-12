@@ -22,8 +22,10 @@ export function changedFiles(root: string, base: string): string[] {
       cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (e) {
-    const stderr = String((e as { stderr?: unknown }).stderr ?? '').trim();
-    throw new Error(`cannot diff against ${base}: ${stderr.split('\n')[0] || (e as Error).message}`, { cause: e });
+    const lines = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n');
+    // git can print warnings first (e.g. outside a repo); the fatal: line says what went wrong.
+    const line = lines.find((l) => l.startsWith('fatal:')) ?? lines[0];
+    throw new Error(`cannot diff against ${base}: ${line || (e as Error).message}`, { cause: e });
   }
   return out.split('\0').filter(Boolean);
 }

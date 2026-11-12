@@ -48,6 +48,11 @@ describe('redactDeep', () => {
     const out = redactDeep({ texts: [`found key:\n${key}`], calls: [{ input: { user: '\n' + key, n: 4, [key]: true } }] });
     expect(out).toEqual({ texts: ['found key:\n[REDACTED]'], calls: [{ input: { user: '\n[REDACTED]', n: 4, '[REDACTED]': true } }] });
   });
+  it('scrubs number, bigint and boolean leaves but keeps unmatched ones as they were', () => {
+    const scrub = leakScrubber(['4111*', 'true']);
+    expect(redactDeep({ card: 4111111111111111, big: 4111111111111111111n, flag: true, n: 4, off: false, nil: null }, scrub))
+      .toEqual({ card: '[REDACTED]', big: '[REDACTED]', flag: '[REDACTED]', n: 4, off: false, nil: null });
+  });
   it('uses the given scrubber', () => {
     expect(redactDeep(['a', { b: 'c' }], (s) => s.toUpperCase())).toEqual(['A', { B: 'C' }]);
   });

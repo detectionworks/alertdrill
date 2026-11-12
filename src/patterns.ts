@@ -91,12 +91,19 @@ export function redact(text: string): string {
 }
 
 /**
- * Applies `scrub` to every string leaf and object key, recursively. Use this instead of
+ * Applies `scrub` to every string leaf, the text of number, bigint and boolean leaves, and every
+ * object key, recursively; a non-string leaf the scrubber leaves unchanged keeps its type. Use this instead of
  * redacting serialized JSON: escapes like `\n` put a letter before the secret and defeat `\b`.
  */
 export function redactDeep<T>(value: T, scrub: (s: string) => string = redact): T {
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') return scrub(v);
+    // A leaked card number or account id can arrive as a JSON number; scrub its text form too.
+    if (typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean') {
+      const s = String(v);
+      const r = scrub(s);
+      return r === s ? v : r;
+    }
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [scrub(k), walk(x)]));
     return v;

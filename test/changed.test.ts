@@ -40,6 +40,24 @@ describe('changedFiles', () => {
   it('gives a clean message for a missing base ref', () => {
     expect(() => changedFiles(sub, 'no-such-ref')).toThrow(/^cannot diff against no-such-ref: fatal: /);
   });
+  it('prefers the fatal: line over earlier warnings', () => {
+    // An unrelated history reachable by an ambiguous name: git warns about the name, then fails.
+    const branch = git('symbolic-ref', '--short', 'HEAD').toString().trim();
+    git('checkout', '-q', '--orphan', 'unrelated');
+    git('commit', '-qm', 'orphan');
+    git('tag', 'amb');
+    git('branch', 'amb');
+    git('checkout', '-q', branch);
+    expect(() => changedFiles(sub, 'amb')).toThrow(/^cannot diff against amb: fatal: amb\.\.\.HEAD: no merge base$/);
+  });
+  it('gives a one-line message outside a git repository', () => {
+    // Outside a repo git diff prints a warning and its usage text, with no fatal: line.
+    const plain = makeProject({ 'playbooks/a.md': 'x\n' });
+    let msg = '';
+    try { changedFiles(plain, 'main'); } catch (e) { msg = (e as Error).message; }
+    expect(msg).toMatch(/^cannot diff against main: warning: Not a git repository/);
+    expect(msg).not.toContain('\n');
+  });
   it('rejects a base that looks like an option', () => {
     expect(() => changedFiles(sub, '-x')).toThrow('invalid base "-x"');
   });

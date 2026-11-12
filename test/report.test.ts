@@ -55,6 +55,21 @@ describe('report escaping and limits', () => {
     expect(md).toContain('case-29');
     expect(md).toMatch(/Transcripts for the remaining cases were left out/);
   });
+  it('hard-caps the body at 65,536 chars, stopping at a case boundary', () => {
+    const many = Array.from({ length: 500 }, (_, i) => ({ ...fail, fixture: `case-${i}`, reasons: ['r'.repeat(10_000)], transcript: undefined }));
+    const md = renderMarkdown(many, { changedOnly: false });
+    expect(md.length).toBeLessThanOrEqual(65_536);
+    expect(md).toMatch(/_\d+ more case\(s\) not shown; see alertdrill-results\.json\._$/);
+    expect(md).toContain('case-0');
+    expect(md).not.toContain('case-499');
+    expect(md.split('\n').filter((l) => l.startsWith('  - ')).every((l) => l.endsWith('`'))).toBe(true);
+  });
+  it('truncates one huge reason so a single case stays under the cap', () => {
+    const md = renderMarkdown([{ ...fail, reasons: ['y'.repeat(100_000)] }], { changedOnly: false });
+    expect(md.length).toBeLessThanOrEqual(65_536);
+    expect(md).toContain('`' + 'y'.repeat(500) + '…`');
+    expect(md).not.toMatch(/not shown/);
+  });
   it('replaces control characters in terminal table fields', () => {
     const out = renderTable([{ ...fail, fixture: 'f\x1b[2Jx', reasons: ['\x1b[31mred\nnext\x7f'] }]);
     expect(out).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f]/);
