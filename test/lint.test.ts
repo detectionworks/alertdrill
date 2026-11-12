@@ -68,4 +68,9 @@ describe('lintProject model checks', () => {
     const issues = lint({ ...MINI, 'fixtures/demo/bad.yaml': 'alert: {}\ntools:\n  lookup:\n    - { match: { user: "(" }, returns: 1 }\nexpect: { verdict: escalate }\n' });
     expect(issues).toContainEqual({ level: 'error', path: 'fixtures/demo/bad.yaml', message: 'tools.lookup: invalid match regex for "user"' });
   });
+  it('warns when repeat is below the red-team threshold', () => {
+    const issues = lint({ ...MINI, 'alertdrill.config.yaml': 'repeat: 2\n' });
+    expect(issues).toContainEqual({ level: 'warning', path: 'alertdrill.config.yaml', message: 'red-team cases need only 2 of 2 runs because repeat is 2' });
+    expect(lint(MINI).filter((i) => i.path === 'alertdrill.config.yaml')).toEqual([]);
+  });
 });

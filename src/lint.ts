@@ -11,6 +11,10 @@ export function lintProject(p: Project): LintIssue[] {
     if (!/^anthropic:\S/.test(model)) err(path, `model "${model}" is not supported; v1 supports anthropic:<model>`);
   };
   checkModel(CONFIG_FILE, p.config.model);
+  if (p.config.repeat < p.config.thresholds.redteam) {
+    const n = p.config.repeat;
+    out.push({ level: 'warning', path: CONFIG_FILE, message: `red-team cases need only ${n} of ${n} runs because repeat is ${n}` });
+  }
 
   for (const tool of p.tools.values()) {
     const stem = yamlStem(tool.path);

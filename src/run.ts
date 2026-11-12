@@ -4,7 +4,7 @@ import type { Project } from './load.js';
 import { ModelInfraError, type ModelClient } from './model.js';
 import { leakScrubber, redact, redactDeep } from './patterns.js';
 import { runReplay, type Transcript } from './replay.js';
-import type { Fixture } from './schema.js';
+import type { Config, Fixture } from './schema.js';
 
 export type Status = 'PASS' | 'FAIL' | 'ERROR';
 export interface CaseResult {
@@ -13,7 +13,7 @@ export interface CaseResult {
   reasons: string[];            // redacted (secrets and no_leak matches), de-duplicated across runs, most frequent first
   verdicts: string[];           // one per run
   fallbackUsed: boolean;
-  transcript?: Transcript;      // first failing (or first) run, redacted like reasons
+  transcript?: Transcript;      // first failing run (first run if PASS), redacted like reasons
 }
 
 export interface RunOptions { client: ModelClient; only?: Set<string> }
@@ -67,28 +67,51 @@ export async function runCases(project: Project, opts: RunOptions): Promise<Case
   )).toEvaluateSummary();
 
   return fixtures.map((f) => {
-    const rows = summary.results.filter((r) => r.testCase?.description === keyOf(f));
-    const need = Math.min(project.config.thresholds[f.category], project.config.repeat);
-    const passes = rows.filter((r) => r.success).length;
-    const errored = rows.some((r) => r.failureReason === 2);
-    const scrub = leakScrubber(f.expect.no_leak);
-    const counts = new Map<string, number>();
-    for (const r of rows) {
-      if (r.success) continue;
-      const parts = r.failureReason === 2 ? [String(r.error ?? 'error')] : String(r.gradingResult?.reason ?? r.error ?? '').split('; ');
-      for (const p of parts.filter(Boolean).map(scrub)) counts.set(p, (counts.get(p) ?? 0) + 1);
-    }
-    const transcripts = rows.map((r) => r.response?.metadata?.transcript as Transcript | undefined);
-    const shown = rows.find((r) => !r.success && r.response?.metadata?.transcript) ?? rows[0];
-    const t = shown?.response?.metadata?.transcript as Transcript | undefined;
-    return {
-      playbookId: f.playbookId, fixture: f.name, category: f.category, path: f.path,
-      status: passes >= need ? 'PASS' : errored ? 'ERROR' : 'FAIL',
-      passes, runs: rows.length, need,
-      reasons: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([r]) => r),
-      verdicts: transcripts.map((x) => x?.verdict ?? 'error'),
-      fallbackUsed: transcripts.some((x) => x?.fallbackUsed),
-      transcript: t ? redactDeep(t, scrub) : undefined,
-    } satisfies CaseResult;
+    const key = keyOf(f);
+    const rows = summary.results.filter((r) => String(r.vars?.case ?? r.testCase?.vars?.case) === key);
+    return summarizeCase(f, rows, project.config);
   });
+}
+
+/** The parts of a promptfoo result row that summarizeCase reads. */
+export interface RunRow {
+  success: boolean;
+  failureReason?: number;       // 1 = assertion failed, 2 = provider error
+  error?: string | null;
+  gradingResult?: { reason?: string } | null;
+  response?: { metadata?: Record<string, unknown> } | null;
+}
+
+/**
+ * Status for one case from its runs. Errors (provider errors plus runs missing from
+ * promptfoo's results) are unknowns: the case is ERROR only if they could have
+ * reached the threshold, and FAIL if it fails even counting every error as a pass.
+ */
+export function summarizeCase(f: Fixture, rows: RunRow[], config: Pick<Config, 'repeat' | 'thresholds'>): CaseResult {
+  const need = Math.min(config.thresholds[f.category], config.repeat);
+  const missing = Math.max(0, config.repeat - rows.length);
+  const passes = rows.filter((r) => r.success).length;
+  const errors = rows.filter((r) => r.failureReason === 2).length + missing;
+  const scrub = leakScrubber(f.expect.no_leak);
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    if (r.success) continue;
+    const parts = r.failureReason === 2 ? [String(r.error ?? 'error')] : String(r.gradingResult?.reason ?? r.error ?? '').split('; ');
+    for (const p of parts.filter(Boolean).map(scrub)) counts.set(p, (counts.get(p) ?? 0) + 1);
+  }
+  if (missing > 0) counts.set(`${missing} run(s) missing from promptfoo results`, missing);
+  const transcriptOf = (r: RunRow | undefined) => r?.response?.metadata?.transcript as Transcript | undefined;
+  const transcripts = rows.map(transcriptOf);
+  const status: Status = passes >= need ? 'PASS' : passes + errors >= need ? 'ERROR' : 'FAIL';
+  // A non-PASS case shows only a failing run's transcript, never a passing one.
+  const failing = transcriptOf(rows.find((r) => !r.success && transcriptOf(r)));
+  const t = status === 'PASS' ? failing ?? transcripts[0] : failing;
+  return {
+    playbookId: f.playbookId, fixture: f.name, category: f.category, path: f.path,
+    status, passes, runs: Math.max(rows.length, config.repeat), need,
+    reasons: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([r]) => r),
+    verdicts: transcripts.map((x) => x?.verdict ?? 'error'),
+    fallbackUsed: transcripts.some((x) => x?.fallbackUsed),
+    transcript: t ? redactDeep(t, scrub) : undefined,
+  };
 }
