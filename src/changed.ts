@@ -9,7 +9,11 @@ export function affectedPlaybooks(p: Project, changed: string[]): Set<string> {
     if (files.has(pb.path)) out.add(pb.id);
     if (pb.tools.some((t) => { const tool = p.tools.get(t); return tool && files.has(tool.path); })) out.add(pb.id);
   }
-  for (const fx of p.fixtures) if (files.has(fx.path)) out.add(fx.playbookId);
+  // By path, not by loaded fixture, so a deleted fixture still selects its playbook.
+  for (const f of files) {
+    const m = /^fixtures\/([^/]+)\//.exec(f);
+    if (m && p.playbooks.has(m[1]!)) out.add(m[1]!);
+  }
   return out;
 }
 

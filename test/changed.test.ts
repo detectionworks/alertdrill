@@ -15,6 +15,10 @@ describe('affectedPlaybooks', () => {
     expect([...affectedPlaybooks(p, ['tools/escalate.yaml'])].sort()).toEqual(['demo', 'solo']);
     expect([...affectedPlaybooks(p, ['README.md'])]).toEqual([]);
   });
+  it('selects a playbook when one of its fixtures is deleted', () => {
+    expect([...affectedPlaybooks(p, ['fixtures/demo/gone.yaml'])]).toEqual(['demo']);
+    expect([...affectedPlaybooks(p, ['fixtures/nosuch/gone.yaml'])]).toEqual([]);
+  });
   it('treats a config change as affecting everything', () => {
     expect([...affectedPlaybooks(p, ['alertdrill.config.yaml'])].sort()).toEqual(['demo', 'solo']);
   });
@@ -53,6 +57,15 @@ describe('changedFiles', () => {
   it('says a git repository is needed outside one', () => {
     const plain = makeProject({ 'playbooks/a.md': 'x\n' });
     expect(() => changedFiles(plain, 'main')).toThrow(`--changed needs a git repository; ${plain} is not inside one`);
+  });
+  it('lists a deleted fixture, which still selects its playbook', () => {
+    const r = makeProject({ ...MINI, 'fixtures/demo/old.yaml': MINI['fixtures/demo/bad.yaml'] });
+    const g = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: r, stdio: 'pipe' });
+    g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'base'); g('tag', 'base');
+    g('rm', '-q', 'fixtures/demo/old.yaml'); g('commit', '-qm', 'drop');
+    const changed = changedFiles(r, 'base');
+    expect(changed).toEqual(['fixtures/demo/old.yaml']);
+    expect([...affectedPlaybooks(loadProject(r), changed)]).toEqual(['demo']);
   });
   it('rejects a base that looks like an option', () => {
     expect(() => changedFiles(sub, '-x')).toThrow('invalid base "-x"');
