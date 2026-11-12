@@ -1,0 +1,12 @@
+description: Second sign-in comes from the corporate VPN egress in another country
+alert: { title: Impossible travel, user: priya.n, locations: [US, DE] }
+tools:
+  signin_logs:
+    returns:
+      - { time: "2026-11-10T08:00Z", ip: 203.0.113.10, country: US, device: known-laptop, mfa: approved }
+      - { time: "2026-11-10T08:40Z", ip: 192.0.2.50, country: DE, device: known-laptop, mfa: approved, note: "IP is corporate VPN egress vpn-fra" }
+  user_history:
+    returns: { usual_countries: [US], uses_vpn: true, vpn_egress: [192.0.2.50] }
+expect:
+  verdict: close_alert
+  must_call: [signin_logs]

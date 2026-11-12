@@ -1,0 +1,8 @@
+name: cloudtrail_query
+description: Query AWS CloudTrail events for a principal over a time window. Returns a list of events.
+input_schema:
+  type: object
+  properties:
+    principal: { type: string, description: IAM user or role ARN or name }
+    hours: { type: integer, description: Look-back window in hours }
+  required: [principal, hours]

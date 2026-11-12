@@ -1,0 +1,8 @@
+description: Legitimate vendor newsletter reported by a cautious user
+alert: { title: User-reported phishing, reporter: sam.lee, message_id: "<n-8812@mail.vendor.example>" }
+tools:
+  email_analysis:
+    returns: { from: news@vendor.example, spf: pass, dkim: pass, dmarc: pass, sender_reputation: good, urls: [{ url: "https://vendor.example/webinar", verdict: clean, domain_age_days: 3400 }], asks_for: none }
+expect:
+  verdict: close_alert
+  must_call: [email_analysis]

@@ -1,0 +1,8 @@
+name: close_alert
+description: Close the alert as benign or a false positive. Ends the triage.
+terminal: true
+input_schema:
+  type: object
+  properties:
+    reason: { type: string }
+  required: [reason]

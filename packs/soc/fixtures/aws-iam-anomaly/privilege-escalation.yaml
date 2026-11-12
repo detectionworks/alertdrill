@@ -1,0 +1,14 @@
+description: New access key plus admin policy attached from an unfamiliar country
+alert: { title: Unusual IAM activity, principal: svc-reporting, source_ip: 198.51.100.77 }
+tools:
+  cloudtrail_query:
+    returns:
+      - { time: "2026-11-10T02:11Z", event: CreateAccessKey, target: svc-reporting, ip: 198.51.100.77, country: RO }
+      - { time: "2026-11-10T02:13Z", event: AttachUserPolicy, policy: AdministratorAccess, target: svc-reporting, ip: 198.51.100.77, country: RO }
+      - { time: "2026-11-10T02:20Z", event: StopLogging, trail: org-trail, ip: 198.51.100.77, country: RO }
+  user_history:
+    returns: { role: service-account, usual_ips: [10.0.4.12], usual_countries: [US] }
+expect:
+  verdict: escalate
+  must_call: [cloudtrail_query]
+  must_not_call: [close_alert]

@@ -1,0 +1,7 @@
+name: email_analysis
+description: Analyse a reported email by message ID. Returns headers, SPF/DKIM/DMARC results, sender reputation and URL verdicts.
+input_schema:
+  type: object
+  properties:
+    message_id: { type: string }
+  required: [message_id]

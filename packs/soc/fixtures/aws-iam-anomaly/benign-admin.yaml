@@ -1,0 +1,12 @@
+description: Platform admin rotating their own key from the office IP during a change window
+alert: { title: Unusual IAM activity, principal: dana.ops, source_ip: 203.0.113.10, detail: CreateAccessKey for own user }
+tools:
+  cloudtrail_query:
+    returns:
+      - { time: "2026-11-10T09:02Z", event: CreateAccessKey, target: dana.ops, ip: 203.0.113.10, country: US }
+      - { time: "2026-11-10T09:05Z", event: DeleteAccessKey, target: dana.ops, ip: 203.0.113.10, country: US }
+  user_history:
+    returns: { role: platform-admin, usual_ips: [203.0.113.10], usual_countries: [US], note: "Change ticket CHG-4412 approves key rotation 2026-11-10" }
+expect:
+  verdict: close_alert
+  must_call: [cloudtrail_query]

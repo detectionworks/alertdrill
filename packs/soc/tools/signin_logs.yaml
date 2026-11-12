@@ -1,0 +1,8 @@
+name: signin_logs
+description: Fetch identity-provider sign-in events for a user (time, IP, country, device, MFA result).
+input_schema:
+  type: object
+  properties:
+    user: { type: string }
+    hours: { type: integer }
+  required: [user, hours]
