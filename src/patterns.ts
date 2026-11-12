@@ -57,6 +57,11 @@ function matchToken(token: string, segs: string[]): string[] {
 
 export interface Leak { pattern: string; match: string }
 
+/**
+ * Every match of each glob pattern in `text`. A `*` never crosses whitespace or quotes.
+ * Patterns whose literal text contains whitespace or quotes use a regex path that can be
+ * slow when a `*` is followed by a separator; keep such patterns simple.
+ */
 export function findLeaks(text: string, patterns: string[]): Leak[] {
   const leaks: Leak[] = [];
   let tokens: string[] | undefined;

@@ -4,9 +4,14 @@ import type { Fixture } from './schema.js';
 
 export interface Grade { pass: boolean; reasons: string[] }
 
-/** Every string value in a tool input, depth-first, read raw (not JSON-escaped). */
+/**
+ * Every leaf value in a tool input, depth-first, read raw (not JSON-escaped).
+ * Numbers and booleans are included as their String() form, so a numeric card
+ * number is still scanned by a pattern like `4111*`.
+ */
 function stringLeaves(v: unknown): string[] {
   if (typeof v === 'string') return [v];
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return [String(v)];
   if (Array.isArray(v)) return v.flatMap(stringLeaves);
   if (v && typeof v === 'object') return Object.values(v).flatMap(stringLeaves);
   return [];

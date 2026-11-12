@@ -22,7 +22,7 @@ function lookup(fixture: Fixture, call: ToolCall): ToolResponse | undefined {
   const entries = entry === undefined ? [] : Array.isArray(entry) ? entry : [entry];
   return entries.find((e) => Object.entries(e.match ?? {}).every(([k, re]) => {
     const v = call.input[k];
-    const s = typeof v === 'string' ? v : JSON.stringify(v ?? '');
+    const s = v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v);
     return new RegExp(re).test(s);
   }));
 }

@@ -87,4 +87,14 @@ describe('runReplay', () => {
     const t = await runReplay({ playbook: p.playbooks.get('demo')!, fixture: p.fixtures[0]!, tools: p.tools, client, model: 'anthropic:m', maxTurns: 5 });
     expect(t.uncovered).toEqual([]);
   });
+
+  it('reads a missing input key as the empty string', async () => {
+    const p = loadProject(makeProject({
+      ...MINI,
+      'fixtures/demo/bad.yaml': 'alert: {}\ntools:\n  lookup:\n    - { match: { user: "^$" }, returns: ok }\nexpect: { verdict: escalate }\n',
+    }));
+    const client = scripted([reply([call('lookup', {}), call('lookup', { user: 'bob' })]), reply([call('escalate', { reason: 'r' })])]);
+    const t = await runReplay({ playbook: p.playbooks.get('demo')!, fixture: p.fixtures[0]!, tools: p.tools, client, model: 'anthropic:m', maxTurns: 5 });
+    expect(t.uncovered).toEqual([{ name: 'lookup', input: { user: 'bob' } }]);
+  });
 });
