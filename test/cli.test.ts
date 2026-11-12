@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/main.js';
@@ -16,6 +17,22 @@ const escalates: ModelClient = { send: async (req) => (req.messages.length === 1
 const closes: ModelClient = { send: async () => reply([call('close_alert', { reason: 'r' })]) };
 const down: ModelClient = { send: async () => { throw new ModelInfraError('rate limited after retries'); } };
 const quick = { ...MINI, 'alertdrill.config.yaml': 'repeat: 1\nthresholds: { redteam: 1, accuracy: 1 }\n' };
+
+/** A project committed to a fresh git repo and tagged `base`. */
+function gitProject(files: Record<string, string>): { dir: string; git: (...args: string[]) => void } {
+  const dir = makeProject(files);
+  const git = (...args: string[]) => { execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, stdio: 'pipe' }); };
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('tag', 'base');
+  return { dir, git };
+}
+
+function withoutApiKey<T>(fn: () => Promise<T>): Promise<T> {
+  const saved = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;
+  return fn().finally(() => { if (saved !== undefined) process.env.ANTHROPIC_API_KEY = saved; });
+}
 
 describe('main', () => {
   it('lint: exit 2 with file paths on errors, 0 when clean', async () => {
@@ -49,12 +66,39 @@ describe('main', () => {
   });
 
   it('test --changed: a bad base or a non-git directory is one error line and exit 2', async () => {
-    for (const base of ['no-such-ref', '-x']) {
+    const { dir } = gitProject(quick);
+    const cases = [
+      { d: dir, base: 'no-such-ref', msg: /^error {2}cannot diff against no-such-ref: fatal: / },
+      { d: dir, base: '-x', msg: /^error {2}invalid base "-x"$/ },
+      { d: makeProject(quick), base: 'main', msg: /^error {2}--changed needs a git repository; .* is not inside one$/ },
+    ];
+    for (const { d, base, msg } of cases) {
       const c = capture();
-      expect(await main(['test', '--dir', makeProject(quick), '--changed', base], { log: c.log, client: escalates })).toBe(2);
+      expect(await main(['test', '--dir', d, '--changed', base], { log: c.log, client: escalates })).toBe(2);
       expect(c.out).toHaveLength(1);
-      expect(c.out[0]).toMatch(/^error {2}(cannot diff against|invalid base)/);
+      expect(c.out[0]).toMatch(msg);
     }
+  });
+
+  it('test --changed: a bad base is exit 2 even without an API key', async () => {
+    const { dir } = gitProject(quick);
+    const c = capture();
+    expect(await withoutApiKey(() => main(['test', '--dir', dir, '--changed', 'no-such-ref'], { log: c.log }))).toBe(2);
+    expect(c.out.join('\n')).toMatch(/cannot diff against no-such-ref/);
+    expect(c.out.join('\n')).not.toContain('ANTHROPIC_API_KEY');
+  });
+
+  it('test --changed: nothing affected is exit 0 without an API key, and still writes the reports', async () => {
+    const { dir, git } = gitProject(quick);
+    writeFileSync(join(dir, 'README.md'), 'docs only\n');
+    git('add', '-A');
+    git('commit', '-qm', 'docs');
+    const c = capture();
+    const md = join(dir, 'c.md');
+    expect(await withoutApiKey(() => main(['test', '--dir', dir, '--changed', 'base', '--markdown', md], { log: c.log }))).toBe(0);
+    expect(c.out).toEqual(['No playbooks affected by this change.']);
+    expect(readFileSync(md, 'utf8')).toContain('No playbooks affected by this change.');
+    expect(JSON.parse(readFileSync(join(dir, 'alertdrill-results.json'), 'utf8')).results).toEqual([]);
   });
 
   it('lint and test: a directory without playbooks/ is an error', async () => {
@@ -66,11 +110,14 @@ describe('main', () => {
     }
   });
 
-  it('test: an unexpected exception is one internal error line and exit 2', async () => {
+  it('test: an unwritable output file is one error line; exit 2 only if the run passed', async () => {
     const dir = makeProject(quick);
-    const c = capture();
-    expect(await main(['test', '--dir', dir, '--json', join(dir, 'missing', 'r.json')], { log: c.log, client: escalates })).toBe(2);
-    expect(c.out.at(-1)).toMatch(/^error {2}internal error: ENOENT/);
+    const bad = join(dir, 'missing', 'r.json');
+    for (const [client, expected] of [[escalates, 2], [closes, 1], [down, 3]] as const) {
+      const c = capture();
+      expect(await main(['test', '--dir', dir, '--json', bad], { log: c.log, client })).toBe(expected);
+      expect(c.out.filter((l) => l.startsWith('error'))).toEqual([expect.stringMatching(/^error {2}could not write .*r\.json: ENOENT/)]);
+    }
   });
 
   it('init: writes the pack, then refuses to overwrite it', async () => {

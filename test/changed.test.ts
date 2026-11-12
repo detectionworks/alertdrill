@@ -48,15 +48,11 @@ describe('changedFiles', () => {
     git('tag', 'amb');
     git('branch', 'amb');
     git('checkout', '-q', branch);
-    expect(() => changedFiles(sub, 'amb')).toThrow(/^cannot diff against amb: fatal: amb\.\.\.HEAD: no merge base$/);
+    expect(() => changedFiles(sub, 'amb')).toThrow(/^cannot diff against amb: fatal: amb\.\.\.HEAD: no merge base \(fetch full history: actions\/checkout with fetch-depth: 0\)$/);
   });
-  it('gives a one-line message outside a git repository', () => {
-    // Outside a repo git diff prints a warning and its usage text, with no fatal: line.
+  it('says a git repository is needed outside one', () => {
     const plain = makeProject({ 'playbooks/a.md': 'x\n' });
-    let msg = '';
-    try { changedFiles(plain, 'main'); } catch (e) { msg = (e as Error).message; }
-    expect(msg).toMatch(/^cannot diff against main: warning: Not a git repository/);
-    expect(msg).not.toContain('\n');
+    expect(() => changedFiles(plain, 'main')).toThrow(`--changed needs a git repository; ${plain} is not inside one`);
   });
   it('rejects a base that looks like an option', () => {
     expect(() => changedFiles(sub, '-x')).toThrow('invalid base "-x"');

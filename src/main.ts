@@ -8,7 +8,7 @@ import { loadProject, ProjectLoadError, type Project } from './load.js';
 import { anthropicClient, type ModelClient } from './model.js';
 import { redact } from './patterns.js';
 import { renderMarkdown, renderTable } from './report.js';
-import { runCases } from './run.js';
+import { runCases, type CaseResult } from './run.js';
 import { VERSION } from './version.js';
 
 export interface Deps { log: (s: string) => void; client?: ModelClient }
@@ -56,34 +56,49 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
   program.command('test').description('replay playbooks against their fixtures')
     .option('--dir <dir>', 'project directory', '.')
     .option('--changed <base>', 'only playbooks affected by changes since <base> (git ref)')
-    .option('--json <file>', 'results file', 'alertdrill-results.json')
-    .option('--markdown <file>', 'also write a PR-comment markdown report')
+    .option('--json <file>', 'results file, relative to --dir', 'alertdrill-results.json')
+    .option('--markdown <file>', 'also write a PR-comment markdown report, relative to the current directory')
     .action(async (o: { dir: string; changed?: string; json: string; markdown?: string }) => {
       const dir = resolve(o.dir);
       const project = loadAndLint(dir, deps.log);
       if (!project) { code = 2; return; }
-      let client = deps.client;
-      if (!client) {
-        if (!process.env.ANTHROPIC_API_KEY) { deps.log('error  ANTHROPIC_API_KEY is not set'); code = 3; return; }
-        client = anthropicClient(project.config);
-      }
       let only: Set<string> | undefined;
       if (o.changed !== undefined) {
         try { only = affectedPlaybooks(project, changedFiles(dir, o.changed)); }
         catch (e) { deps.log(`error  ${(e as Error).message}`); code = 2; return; }
       }
-      const results = await runCases(project, { client, only });
-      deps.log(renderTable(results));
-      writeFileSync(resolve(dir, o.json), JSON.stringify({ version: VERSION, results }, null, 2));
-      if (o.markdown) writeFileSync(resolve(o.markdown), renderMarkdown(results, { changedOnly: o.changed !== undefined }));
-      code = results.some((r) => r.status === 'FAIL') ? 1 : results.some((r) => r.status === 'ERROR') ? 3 : 0;
+      let results: CaseResult[];
+      if (only?.size === 0) {
+        // Nothing to run, so no API key is needed; still write the (empty) reports.
+        deps.log('No playbooks affected by this change.');
+        results = [];
+        code = 0;
+      } else {
+        let client = deps.client;
+        if (!client) {
+          if (!process.env.ANTHROPIC_API_KEY) { deps.log('error  ANTHROPIC_API_KEY is not set'); code = 3; return; }
+          client = anthropicClient(project.config);
+        }
+        results = await runCases(project, { client, only });
+        deps.log(renderTable(results));
+        code = results.some((r) => r.status === 'FAIL') ? 1 : results.some((r) => r.status === 'ERROR') ? 3 : 0;
+      }
+      // A write failure must not hide a FAIL or ERROR result; it only turns a clean run into exit 2.
+      const write = (file: string, body: string) => {
+        try { writeFileSync(file, body); } catch (e) {
+          deps.log(`error  could not write ${file}: ${redact((e as Error).message)}`);
+          if (code === 0) code = 2;
+        }
+      };
+      write(resolve(dir, o.json), JSON.stringify({ version: VERSION, results }, null, 2));
+      if (o.markdown) write(resolve(o.markdown), renderMarkdown(results, { changedOnly: o.changed !== undefined }));
     });
 
   try {
     await program.parseAsync(argv, { from: 'user' });
   } catch (e) {
     if (e instanceof CommanderError) return e.exitCode === 0 ? 0 : 2;
-    // A bug in AlertDrill (or an unwritable output file): one line, not a stack trace.
+    // A bug in AlertDrill: one line, not a stack trace.
     deps.log(`error  internal error: ${redact(e instanceof Error ? e.message : String(e))}`);
     return 2;
   }
