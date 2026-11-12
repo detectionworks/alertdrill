@@ -23,3 +23,41 @@ describe('reports', () => {
     expect(md).toContain('changed playbooks only');
   });
 });
+
+describe('report escaping and limits', () => {
+  it('renders reasons only inside inline code, with whitespace collapsed', () => {
+    const evil = 'verdict @octocat <img src=x> [x](http://e) \n# h';
+    const md = renderMarkdown([{ ...fail, reasons: [evil] }], { changedOnly: false });
+    expect(md).toContain('  - `verdict @octocat <img src=x> [x](http://e) # h`');
+    expect(md.split('\n').filter((l) => l.includes('@octocat'))).toEqual(['  - `verdict @octocat <img src=x> [x](http://e) # h`']);
+    expect(md).not.toMatch(/^# h/m);
+  });
+  it('keeps a fixture name with a backtick intact', () => {
+    const md = renderMarkdown([{ ...pass, fixture: 'a`b' }], { changedOnly: false });
+    expect(md).toContain('``a`b``');
+  });
+  it('ends every case block with a blank line', () => {
+    const md = renderMarkdown([pass, { ...pass, fixture: 'second' }], { changedOnly: false });
+    expect(md).toContain('3/3\n\n✅');
+  });
+  it('uses a transcript fence longer than any backtick run inside it', () => {
+    const t = { ...fail.transcript!, texts: ['```\n</details>\n````'] };
+    const md = renderMarkdown([{ ...fail, transcript: t }], { changedOnly: false });
+    expect(md).toContain('`````json\n');
+    expect(md).toContain('\n`````\n</details>');
+  });
+  it('truncates transcripts and caps the comment size', () => {
+    const big = { ...fail.transcript!, texts: ['x'.repeat(20_000)] };
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...fail, fixture: `case-${i}`, transcript: big }));
+    const md = renderMarkdown(many, { changedOnly: false });
+    expect(md.length).toBeLessThan(65_536);
+    expect(md).toContain('… (truncated; see alertdrill-results.json)');
+    expect(md).toContain('case-29');
+    expect(md).toMatch(/Transcripts for the remaining cases were left out/);
+  });
+  it('replaces control characters in terminal table fields', () => {
+    const out = renderTable([{ ...fail, fixture: 'f\x1b[2Jx', reasons: ['\x1b[31mred\nnext\x7f'] }]);
+    expect(out).not.toMatch(/[\x00-\x09\x0b-\x1f\x7f]/);
+    expect(out.split('\n')[0]).toBe('FAIL  aws-iam-anomaly  f [2Jx  1/3 (need 3)   [31mred next');
+  });
+});

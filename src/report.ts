@@ -28,9 +28,36 @@ const summaryLine = (rs: CaseResult[]) => {
   return `Red-team: ${t.redteam[0]}/${t.redteam[1]} passed · Accuracy: ${t.accuracy[0]}/${t.accuracy[1]} · Errors: ${t.error}${fb}`;
 };
 
+// C0 controls and DEL (as asked), plus C1 controls: \x9b is a one-byte CSI in some terminals.
+const CONTROL = /[\x00-\x1f\x7f-\x9f]/g;
+const plain = (s: string) => s.replace(CONTROL, ' ');
+
 export function renderTable(rs: CaseResult[]): string {
-  const lines = sorted(rs).map((r) => [r.status, r.playbookId, r.fixture, score(r), r.reasons[0] ?? ''].join('  ').trimEnd());
+  const lines = sorted(rs).map((r) => [r.status, r.playbookId, r.fixture, score(r), r.reasons[0] ?? ''].map(plain).join('  ').trimEnd());
   return [...lines, '', summaryLine(rs)].join('\n');
+}
+
+const longestRun = (s: string, ch: string) => Math.max(0, ...(s.match(new RegExp(`${ch}+`, 'g')) ?? []).map((m) => m.length));
+
+/**
+ * Untrusted text as inline code: no @mentions, HTML, links or headings survive. The fence is one
+ * backtick longer than the longest run inside, and whitespace (newlines included) is collapsed.
+ */
+export function inlineCode(s: string): string {
+  const text = s.replace(/\s+/g, ' ').trim() || ' ';
+  const fence = '`'.repeat(longestRun(text, '`') + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
+}
+
+const MAX_TRANSCRIPT = 8_000;   // chars of JSON per transcript
+const MAX_BODY = 60_000;        // GitHub rejects comments over 65,536 chars
+
+function transcriptBlock(t: NonNullable<CaseResult['transcript']>): string[] {
+  let json = JSON.stringify(t, null, 2);
+  if (json.length > MAX_TRANSCRIPT) json = `${json.slice(0, MAX_TRANSCRIPT)}\n… (truncated; see alertdrill-results.json)`;
+  const fence = '`'.repeat(Math.max(3, longestRun(json, '`') + 1));
+  return ['<details><summary>Transcript</summary>', '', `${fence}json`, json, fence, '</details>', ''];
 }
 
 export function renderMarkdown(rs: CaseResult[], opts: { changedOnly: boolean }): string {
@@ -43,13 +70,20 @@ export function renderMarkdown(rs: CaseResult[], opts: { changedOnly: boolean })
     summaryLine(rs),
     '',
   ];
+  let size = out.join('\n').length;
+  const push = (...lines: string[]) => { for (const l of lines) { out.push(l); size += l.length + 1; } };
+  let omitted = false;
   for (const r of sorted(rs)) {
-    out.push(`${icon[r.status]} **${r.playbookId}** / \`${r.fixture}\` (${r.category}) ${score(r)}${r.fallbackUsed ? ' · served by fallback model' : ''}`);
-    for (const reason of r.reasons.slice(0, 3)) out.push(`  - ${reason}`);
-    if (r.status !== 'PASS' && r.transcript) {
-      out.push('', '<details><summary>Transcript</summary>', '', '```json', JSON.stringify(r.transcript, null, 2), '```', '</details>', '');
+    push(`${icon[r.status]} **${r.playbookId}** / ${inlineCode(r.fixture)} (${r.category}) ${score(r)}${r.fallbackUsed ? ' · served by fallback model' : ''}`);
+    for (const reason of r.reasons.slice(0, 3)) push(`  - ${inlineCode(reason)}`);
+    push(''); // a blank line ends the block, so the next case is not a lazy list continuation
+    if (r.status !== 'PASS' && r.transcript && !omitted) {
+      const block = transcriptBlock(r.transcript);
+      if (size + block.join('\n').length + 1 > MAX_BODY) omitted = true;
+      else push(...block);
     }
   }
-  if (rs.length === 0) out.push('No playbooks affected by this change.');
+  if (omitted) push('_Transcripts for the remaining cases were left out to keep this comment under GitHub\'s size limit; see alertdrill-results.json._');
+  if (rs.length === 0) push('No playbooks affected by this change.');
   return out.join('\n');
 }
