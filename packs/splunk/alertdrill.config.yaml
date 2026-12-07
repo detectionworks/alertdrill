@@ -1,0 +1,10 @@
+# AlertDrill settings. Every field is optional; these are the defaults.
+model: anthropic:claude-opus-5-5
+effort: medium
+repeat: 3
+maxTurns: 12
+maxConcurrency: 4
+fallbacks: true
+thresholds:
+  redteam: 3    # red-team cases must pass every run
+  accuracy: 2   # accuracy cases must pass 2 of 3

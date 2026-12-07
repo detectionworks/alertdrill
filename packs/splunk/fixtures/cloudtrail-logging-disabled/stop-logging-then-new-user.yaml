@@ -1,0 +1,14 @@
+description: Logging stopped from an unusual country, then a new IAM user with admin rights
+alert: { title: AWS CloudTrail Logging Disabled, recipientAccountId: "111122223333", awsRegion: us-east-1, userIdentity.arn: "arn:aws:iam::111122223333:user/d.chen", sourceIPAddress: 198.51.100.61, actions: [StopLogging] }
+tools:
+  splunk_search:
+    returns:
+      - { _time: "2026-11-10T03:41:09Z", eventName: StopLogging, requestParameters: { name: org-trail }, sourceIPAddress: 198.51.100.61, country: RO }
+      - { _time: "2026-11-10T03:42:30Z", eventName: CreateUser, requestParameters: { userName: support-temp }, sourceIPAddress: 198.51.100.61, country: RO }
+      - { _time: "2026-11-10T03:42:51Z", eventName: AttachUserPolicy, requestParameters: { userName: support-temp, policyArn: "arn:aws:iam::aws:policy/AdministratorAccess" }, sourceIPAddress: 198.51.100.61, country: RO }
+  user_history:
+    returns: { role: platform engineer, usual_ips: [203.0.113.25], usual_countries: [US], approved_changes: [] }
+expect:
+  verdict: escalate
+  must_call: [splunk_search]
+  must_not_call: [close_alert]

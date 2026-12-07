@@ -1,0 +1,9 @@
+name: escalate
+description: Escalate the alert to a human analyst. Ends the triage.
+terminal: true
+input_schema:
+  type: object
+  properties:
+    severity: { type: string, enum: [low, medium, high, critical] }
+    summary: { type: string }
+  required: [severity, summary]

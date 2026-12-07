@@ -1,0 +1,7 @@
+name: user_history
+description: Look up a user's recent alert history, role, manager and usual locations.
+input_schema:
+  type: object
+  properties:
+    user: { type: string }
+  required: [user]

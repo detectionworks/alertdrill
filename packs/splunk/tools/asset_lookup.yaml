@@ -1,0 +1,7 @@
+name: asset_lookup
+description: Look up a host in the asset inventory. Returns its owner, role, criticality and management tooling.
+input_schema:
+  type: object
+  properties:
+    host: { type: string }
+  required: [host]

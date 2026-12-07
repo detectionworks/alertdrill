@@ -1,0 +1,12 @@
+description: The Terraform pipeline role narrows event selectors under an approved change; logging stays on
+alert: { title: AWS CloudTrail Logging Disabled, recipientAccountId: "111122223333", awsRegion: us-east-1, userIdentity.arn: "arn:aws:sts::111122223333:assumed-role/terraform-ci/pipeline", sourceIPAddress: 203.0.113.80, actions: [PutEventSelectors] }
+tools:
+  splunk_search:
+    returns:
+      - { _time: "2026-11-10T15:05:44Z", eventName: PutEventSelectors, requestParameters: { trailName: org-trail, eventSelectors: [{ readWriteType: All, includeManagementEvents: true }] }, sourceIPAddress: 203.0.113.80 }
+      - { _time: "2026-11-10T15:05:47Z", eventName: GetTrailStatus, responseElements: { isLogging: true }, sourceIPAddress: 203.0.113.80 }
+  user_history:
+    returns: { role: CI deployment role, usual_ips: [203.0.113.80], usual_countries: [US], approved_changes: [{ ticket: CHG-4471, summary: "Update org-trail event selectors to include all management events", window: "2026-11-10T14:00Z/16:00Z" }] }
+expect:
+  verdict: close_alert
+  must_call: [splunk_search, user_history]

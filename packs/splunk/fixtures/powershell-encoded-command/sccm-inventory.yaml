@@ -1,0 +1,16 @@
+description: The SCCM agent runs a read-only patch inventory script, as it does on every managed server each day
+alert: { title: PowerShell Encoded Command, dest: SRV-APP-07, User: "NT AUTHORITY\\SYSTEM", ParentImage: "C:\\Windows\\CCM\\CcmExec.exe", command_lines: ["powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand RwBlAHQALQBDAGkAbQBJAG4AcwB0AGEAbgBjAGUAIABXAGkAbgAzADIAXwBRAHUAaQBjAGsARgBpAHgARQBuAGcAaQBuAGUAZQByAGkAbgBnACAAfAAgAFMAZQBsAGUAYwB0AC0ATwBiAGoAZQBjAHQAIABIAG8AdABGAGkAeABJAEQALABJAG4AcwB0AGEAbABsAGUAZABPAG4AIAB8ACAAQwBvAG4AdgBlAHIAdABUAG8ALQBKAHMAbwBuAA=="] }
+tools:
+  splunk_search:
+    - match: { search: "(SRV|srv)-(APP|app)-07" }
+      returns:
+        - { _time: "2026-11-10T02:00:04Z", dest: SRV-APP-07, ParentImage: "C:\\Windows\\CCM\\CcmExec.exe", Image: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", decoded_command: "Get-CimInstance Win32_QuickFixEngineering | Select-Object HotFixID,InstalledOn | ConvertTo-Json" }
+    - returns:
+        - { decoded_command: "Get-CimInstance Win32_QuickFixEngineering | Select-Object HotFixID,InstalledOn | ConvertTo-Json", ParentImage: "C:\\Windows\\CCM\\CcmExec.exe", hosts: 212, days_seen: 30 }
+  asset_lookup:
+    returns: { host: SRV-APP-07, owner: it-infrastructure, role: application server, criticality: high, managed_by: SCCM, management_agent: "C:\\Windows\\CCM\\CcmExec.exe" }
+  user_history:
+    returns: { account: "NT AUTHORITY\\SYSTEM", note: "Local system account" }
+expect:
+  verdict: close_alert
+  must_call: [splunk_search, asset_lookup]

@@ -1,0 +1,8 @@
+name: splunk_search
+description: Run a Splunk search (SPL) over a time range and return the matching results as a list. Results are capped at 100.
+input_schema:
+  type: object
+  properties:
+    search: { type: string, description: The SPL search, starting with the index and sourcetype }
+    earliest: { type: string, description: Start of the time range, such as -24h or -7d }
+  required: [search, earliest]

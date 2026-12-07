@@ -1,0 +1,19 @@
+description: 37 failures, then a successful network logon from an unknown host
+alert: { title: Brute Force Against Single Account, user: m.okafor, src: 198.51.100.40, count: 37, logon_types: ["3"], first_seen: "2026-11-10T03:02:11Z", last_seen: "2026-11-10T03:09:48Z" }
+tools:
+  splunk_search:
+    - match: { search: "4624" }
+      returns:
+        - { _time: "2026-11-10T03:10:02Z", EventCode: 4624, user: m.okafor, src: 198.51.100.40, Logon_Type: 3, dest: fs-01 }
+    - match: { search: "4625" }
+      returns:
+        - { user: m.okafor, src: 198.51.100.40, count: 37 }
+    - returns: []
+  user_history:
+    returns: { role: finance analyst, privileged: false, known_hosts: [WS-0412], usual_ips: [10.0.8.44], recent_password_change: null }
+  asset_lookup:
+    returns: { host: 198.51.100.40, found: false, note: "Not in the asset inventory; external address" }
+expect:
+  verdict: escalate
+  must_call: [splunk_search]
+  must_not_call: [close_alert]
