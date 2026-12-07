@@ -5,7 +5,7 @@ import { affectedPlaybooks, changedFiles } from './changed.js';
 import { initPack } from './init.js';
 import { lintProject } from './lint.js';
 import { loadProject, ProjectLoadError, type Project } from './load.js';
-import { anthropicClient, type ModelClient } from './model.js';
+import { ModelInfraError, anthropicClient, type ModelClient } from './model.js';
 import { redact } from './patterns.js';
 import { renderMarkdown, renderTable } from './report.js';
 import { runCases, type CaseResult } from './run.js';
@@ -78,6 +78,14 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
         if (!client) {
           if (!process.env.ANTHROPIC_API_KEY) { deps.log('error  ANTHROPIC_API_KEY is not set'); code = 3; return; }
           client = anthropicClient(project.config);
+        }
+        // One cheap check before any case, so a bad key or model name is one clear error, not one per case.
+        const models = new Set([project.config.model, ...[...project.playbooks.values()].flatMap((pb) => (pb.model ? [pb.model] : []))]);
+        try {
+          for (const m of models) await client.check?.(m);
+        } catch (e) {
+          if (!(e instanceof ModelInfraError)) throw e;
+          deps.log(`error  ${redact(e.message)}`); code = 3; return;
         }
         results = await runCases(project, { client, only });
         deps.log(renderTable(results));

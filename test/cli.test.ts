@@ -56,6 +56,18 @@ describe('main', () => {
     expect(await main(['test', '--dir', makeProject(quick)], { log: () => {}, client: down })).toBe(3);
   });
 
+  it('test: stops before any case when the pre-flight check fails', async () => {
+    const c = capture();
+    let sent = 0;
+    const badKey: ModelClient = {
+      check: async () => { throw new ModelInfraError('authentication failed: check ANTHROPIC_API_KEY'); },
+      send: async () => { sent++; return reply([call('escalate', { reason: 'r' })]); },
+    };
+    expect(await main(['test', '--dir', makeProject(quick)], { log: c.log, client: badKey })).toBe(3);
+    expect(sent).toBe(0);
+    expect(c.out.join('\n')).toContain('error  authentication failed: check ANTHROPIC_API_KEY');
+  });
+
   it('test: exit 3 without an API key when no client is injected', async () => {
     const c = capture();
     const saved = process.env.ANTHROPIC_API_KEY; delete process.env.ANTHROPIC_API_KEY;

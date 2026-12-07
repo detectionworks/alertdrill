@@ -30,6 +30,20 @@ describe('anthropicClient', () => {
     }
   });
 
+  it('check: looks the model up without sending a message, and maps failures', async () => {
+    const looked: string[] = [];
+    const ok = { models: { retrieve: async (id: string) => { looked.push(id); return { id }; } } } as unknown as Anthropic;
+    await anthropicClient(ConfigSchema.parse({}), ok).check!('anthropic:claude-opus-5-5');
+    expect(looked).toEqual(['claude-opus-5-5']);
+
+    const failing = (e: unknown) => ({ models: { retrieve: async () => { throw e; } } }) as unknown as Anthropic;
+    const check = (e: unknown) => anthropicClient(ConfigSchema.parse({}), failing(e)).check!('anthropic:claude-nope');
+    await expect(check(new Anthropic.AuthenticationError(401, undefined, 'bad key', new Headers())))
+      .rejects.toMatchObject({ name: 'ModelInfraError', message: 'authentication failed: check ANTHROPIC_API_KEY' });
+    await expect(check(new Anthropic.NotFoundError(404, undefined, 'no such model', new Headers())))
+      .rejects.toMatchObject({ name: 'ModelInfraError', message: 'unknown model "claude-nope"' });
+  });
+
   it('re-throws non-SDK errors unchanged', async () => {
     const bug = new TypeError('x is undefined');
     await expect(send(throwing(bug))).rejects.toBe(bug);
