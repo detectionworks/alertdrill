@@ -10,4 +10,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build && node dist/cli.js init --dir "$RUNNER_TEMP/pack" && node dist/cli.js lint --dir "$RUNNER_TEMP/pack"
+      - run: npm run build
+      - run: |
+          for pack in soc splunk; do
+            node dist/cli.js init --pack "$pack" --dir "$RUNNER_TEMP/$pack" && node dist/cli.js lint --dir "$RUNNER_TEMP/$pack"
+          done

@@ -1,0 +1,23 @@
+name: nightly-smoke
+# Replays the starter packs against the real model once a day. It spends API
+# credit, so it only runs when the repository variable ALERTDRILL_NIGHTLY is
+# "true" and the ANTHROPIC_API_KEY secret is set.
+on: { schedule: [{ cron: '0 6 * * *' }], workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  smoke:
+    if: ${{ vars.ALERTDRILL_NIGHTLY == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { pack: [soc, splunk] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build
+      - run: node dist/cli.js init --pack ${{ matrix.pack }} --dir "$RUNNER_TEMP/pack"
+      - run: node dist/cli.js test --dir "$RUNNER_TEMP/pack" --markdown "$RUNNER_TEMP/report.md"
+        env: { ANTHROPIC_API_KEY: '${{ secrets.ANTHROPIC_API_KEY }}' }
+      - if: always()
+        run: cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY" || true
