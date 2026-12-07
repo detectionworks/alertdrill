@@ -14,6 +14,7 @@ It runs on [promptfoo](https://github.com/promptfoo/promptfoo) and calls Claude 
 ## Quick start
 
 ```bash
+npm install --save-dev @detectionworks/alertdrill
 npx alertdrill init --pack soc          # copy a starter pack into the current directory
 npx alertdrill lint                     # check every file; no API calls
 ANTHROPIC_API_KEY=... npx alertdrill test
