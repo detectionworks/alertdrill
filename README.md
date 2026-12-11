@@ -13,8 +13,10 @@ It runs on [promptfoo](https://github.com/promptfoo/promptfoo) and calls Claude 
 
 ## Quick start
 
+AlertDrill isn't on npm yet. Until it is, install it from GitHub, which builds it during install:
+
 ```bash
-npm install --save-dev @detectionworks/alertdrill
+npm install --save-dev github:detectionworks/alertdrill
 npx alertdrill init --pack soc          # copy a starter pack into the current directory
 npx alertdrill lint                     # check every file; no API calls
 ANTHROPIC_API_KEY=... npx alertdrill test
